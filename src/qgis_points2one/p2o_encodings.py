@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-
 # Copyright 2010, 2013 Goyo <goyodiaz@gmail.com>
 #
 # This program is free software; you can redistribute it and/or modify
@@ -19,15 +17,15 @@
 
 """Encoding related stuff."""
 
-from qgis.PyQt.QtCore import QSettings, QTextCodec
+from qgis.core import QgsVectorDataProvider
+from qgis.PyQt.QtCore import QSettings
 
 
 def getEncodings():
     """Return a list of available encodings."""
-    names = [
-        bytes(QTextCodec.codecForMib(mib).name()).decode()
-        for mib in QTextCodec.availableMibs()
-    ]
+    names = QgsVectorDataProvider.availableEncodings()
+    if "System" not in names:
+        names.insert(0, "System")
     return names
 
 

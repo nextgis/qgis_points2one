@@ -38,7 +38,7 @@ def version():
 
 
 def icon():
-    return "points2one.png"
+    return "icons/qgis_points2one_logo.svg"
 
 
 def qgisMinimumVersion():

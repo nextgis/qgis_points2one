@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # -----------------------------------------------------------
 #
 # Points2One
@@ -24,19 +23,20 @@
 #
 # ---------------------------------------------------------------------
 
-from itertools import groupby
-from os.path import basename
-from os.path import dirname
-from os.path import splitext
-from os.path import join
+from os.path import basename, dirname, join, splitext
 
-from qgis.PyQt.QtCore import *
-from qgis.PyQt.QtWidgets import *
-from qgis.core import *
+from qgis.core import Qgis, QgsMapLayerProxyModel, QgsProject, QgsVectorLayer
 from qgis.PyQt import uic
+from qgis.PyQt.QtCore import QSettings
+from qgis.PyQt.QtWidgets import QDialog, QFileDialog, QMessageBox
 
-from .p2o_encodings import getEncodings, getDefaultEncoding, setDefaultEncoding
-from .p2o_engine import Engine, P2OError
+from qgis_points2one.p2o_encodings import (
+    getDefaultEncoding,
+    getEncodings,
+    setDefaultEncoding,
+)
+from qgis_points2one.p2o_engine import Engine
+from qgis_points2one.p2o_errors import P2OError
 
 BASE_FORM_CLASS, _ = uic.loadUiType(
     join(dirname(__file__), "ui/frmPoints2One.ui")
@@ -45,17 +45,16 @@ BASE_FORM_CLASS, _ = uic.loadUiType(
 
 class points2One(QDialog, BASE_FORM_CLASS):
     def __init__(self, iface):
-        super(points2One, self).__init__()
+        super().__init__(iface.mainWindow())
         self.iface = iface
         self.setupUi(self)
-        self.wInputLayer.setFilters(QgsMapLayerProxyModel.PointLayer)
+        self.wInputLayer.setFilters(QgsMapLayerProxyModel.Filter.PointLayer)
         self.wBrowse.clicked.connect(self.outFile)
         self.wSort1.toggled.connect(self.sort1_toggled)
         for combo in (self.wGroupField, self.wSortField1, self.wSortField2):
             combo.setLayer(self.layer())
             combo.setCurrentIndex(0)
         self.populate_encodings(getEncodings())
-        self.show()
 
     def layer_name(self):
         """Return the selected input layer name as unicode."""
@@ -68,9 +67,8 @@ class points2One(QDialog, BASE_FORM_CLASS):
     def output_geometry(self):
         """Return the selected output geometry."""
         if self.wCreateLines.isChecked():
-            return QgsWkbTypes.LineString
-        else:
-            return QgsWkbTypes.Polygon
+            return Qgis.WkbType.LineString
+        return Qgis.WkbType.Polygon
 
     def close_lines(self):
         """Return whether lines must be closed."""
@@ -122,9 +120,10 @@ class points2One(QDialog, BASE_FORM_CLASS):
         """Populate the combo box of available encodings."""
         self.wEncoding.clear()
         self.wEncoding.addItems(names)
-        index = self.wEncoding.findText(getDefaultEncoding())
+        default_encoding = getDefaultEncoding()
+        index = self.wEncoding.findText(default_encoding)
         if index == -1:
-            index = 0  # Make sure some encoding is selected.
+            index = self.wEncoding.findText("System")
         self.wEncoding.setCurrentIndex(index)
 
     def update_progress_bar(self):
@@ -161,7 +160,7 @@ class points2One(QDialog, BASE_FORM_CLASS):
             )
             warningBox.setInformativeText(message)
             warningBox.setDetailedText(log_msg)
-            warningBox.setIcon(QMessageBox.Warning)
+            warningBox.setIcon(QMessageBox.Icon.Warning)
             warningBox.exec()
 
         if self.wAddResult.isChecked():
@@ -180,9 +179,19 @@ class points2One(QDialog, BASE_FORM_CLASS):
 
     def outFile(self):
         """Open a file save dialog and set the output file path."""
-        outFilePath = saveDialog(self)
+        settings = QSettings()
+        key = "/UI/lastShapefileDir"
+        outFilePath, _ = QFileDialog.getSaveFileName(
+            self,
+            self.tr("Save output shapefile"),
+            settings.value(key, "", type=str),
+            self.tr("Shapefiles (*.shp)"),
+        )
         if not outFilePath:
             return
+        if splitext(outFilePath)[1].lower() != ".shp":
+            outFilePath = f"{outFilePath}.shp"
+        settings.setValue(key, dirname(outFilePath))
         self.setOutFilePath(outFilePath)
 
     def output_path(self):
@@ -192,25 +201,6 @@ class points2One(QDialog, BASE_FORM_CLASS):
     def setOutFilePath(self, outFilePath):
         """Set the output file path."""
         self.wOutputFileName.setText(outFilePath)
-
-
-def saveDialog(parent):
-    """Shows a save file dialog and return the selected file path."""
-    settings = QSettings()
-    key = "/UI/lastShapefileDir"
-    outDir = settings.value(key)
-    filter = "Shapefiles (*.shp)"
-    outFilePath, _ = QFileDialog.getSaveFileName(
-        parent, parent.tr("Save output shapefile"), outDir, filter
-    )
-    outFilePath = str(outFilePath)
-    if outFilePath:
-        root, ext = splitext(outFilePath)
-        if ext.upper() != ".SHP":
-            outFilePath = f"{outFilePath}.shp"
-        outDir = dirname(outFilePath)
-        settings.setValue(key, outDir)
-    return outFilePath
 
 
 # Convenience function to add a vector layer to canvas based on input

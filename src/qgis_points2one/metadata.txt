@@ -1,16 +1,7 @@
-# This file contains metadata for your plugin. Beginning
-# with version 1.8 this is the preferred way to supply information about a
-# plugin. The current method of embedding metadata in __init__.py will
-# be supported until version 2.0
-
-# This file should be included when you package your plugin.
-
-# Mandatory items:
-
 [general]
 name=NextGIS Points2One
-qgisMinimumVersion=3.22
-qgisMaximumVersion=3.99
+qgisMinimumVersion=3.32
+qgisMaximumVersion=4.99
 description=Create lines and polygons from vertices.
 description[ru]=Создавайте линии и многоугольники из вершин.
 description[es]=Crea líneas y polígonos a partir de vértices.
@@ -23,11 +14,6 @@ about[ru]=Соединяет точки в слое, образуя линии �
 about[es]=Conecta puntos en una capa para formar líneas y polígonos. Un puerto QGIS3 de un plugin por Pavol Kapusta.
 about[fr]=Relie les points d'une couche pour former des lignes et des polygones. Un portage QGIS3 d'un plugin de Pavol Kapusta.
 
-# end of mandatory metadata
-
-# Optional items:
-
-# Uncomment the following line and add your changelog entries:
 changelog=
     0.4.0
     * Updated the "About plugin" dialog
@@ -61,20 +47,16 @@ changelog=
     1.0.0
     * Use QGIS wigdets.
     * Improved sorting of vertices.
-
-
-# tags are comma separated with spaces allowed
 tags=point,line,nextgis,conversion
 
-homepage=https://nextgis.com
+homepage=https://github.com/nextgis/qgis_points2one
 tracker=https://github.com/nextgis/qgis_points2one/issues
 repository=https://github.com/nextgis/qgis_points2one
-icon=icons/points2one.png
-video=https://youtu.be/tzZnHBx3N98
-video[ru]=https://youtu.be/AT6wt3dWIKg
+icon=icons/qgis_points2one_logo.svg
+user_guide=https://docs.nextgis.com/docs_ngqgis/source/points2one.html
+user_guide[ru]=https://docs.nextgis.ru/docs_ngqgis/source/points2one.html
+video=https://www.youtube.com/watch?v=tzZnHBx3N98
+video[ru]=https://www.youtube.com/watch?v=AT6wt3dWIKg
 
-# experimental flag
 experimental=False
-
-# deprecated flag (applies to the whole plugin, not just a single version
 deprecated=False

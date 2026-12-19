@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # -----------------------------------------------------------
 #
 # Points2One
@@ -26,14 +25,22 @@
 # ---------------------------------------------------------------------
 
 from itertools import groupby
+from pathlib import Path
 
-from qgis.PyQt.QtCore import *
-from qgis.core import *
+from qgis.core import (
+    Qgis,
+    QgsFeature,
+    QgsGeometry,
+    QgsPoint,
+    QgsPointXY,
+    QgsProject,
+    QgsVectorFileWriter,
+)
 
-from .p2o_errors import P2OError
+from qgis_points2one.p2o_errors import P2OError
 
 
-class Engine(object):
+class Engine:
     """Data processing for Point2One."""
 
     def __init__(
@@ -59,23 +66,36 @@ class Engine(object):
 
     def run(self):
         """Create the output shapefile."""
-        check = QFile(self.fname)
-        if check.exists():
-            if not QgsVectorFileWriter.deleteShapeFile(self.fname):
-                msg = 'Unable to delete existing shapefile "{}"'
-                raise P2OError(msg=msg.format(self.name))
+        output_path = Path(self.fname)
+        if output_path.suffix.lower() != ".shp":
+            output_path = Path(f"{output_path}.shp")
+        if output_path.is_file() and not QgsVectorFileWriter.deleteShapeFile(
+            str(output_path)
+        ):
+            raise P2OError(
+                f'Unable to delete existing shapefile "{output_path}"'
+            )
+
         provider = self.layer.dataProvider()
-        writer = QgsVectorFileWriter(
-            self.fname,
-            self.encoding,
+        options = QgsVectorFileWriter.SaveVectorOptions()
+        options.driverName = "ESRI Shapefile"
+        options.fileEncoding = self.encoding
+        writer = QgsVectorFileWriter.create(
+            str(output_path),
             provider.fields(),
             self.wkb_type,
             self.layer.crs(),
-            "ESRI Shapefile",
+            QgsProject.instance().transformContext(),
+            options,
         )
-        for feature in self.iter_features():
-            writer.addFeature(feature)
-        del writer
+        try:
+            if writer.hasError() != QgsVectorFileWriter.WriterError.NoError:
+                raise P2OError(writer.errorMessage())
+            for feature in self.iter_features():
+                if not writer.addFeature(feature):
+                    raise P2OError(writer.lastError())
+        finally:
+            del writer
 
     def iter_features(self):
         """Iterate over features with vertices in the input layer.
@@ -89,7 +109,7 @@ class Engine(object):
             try:
                 feature = self.make_feature(points)
             except ValueError as e:
-                message = f"Key value {key}: {str(e)}"
+                message = f"Key value {key}: {e}"
                 self.log_warning(message)
             else:
                 yield feature
@@ -106,16 +126,15 @@ class Engine(object):
         provider = self.layer.dataProvider()
 
         # sorting
-        fields = self.sort_fields
-        while fields:
-            attr_idx = provider.fieldNameIndex(fields.pop())
-            points = sorted(points, key=lambda p: p[1][attr_idx])
+        for field in reversed(self.sort_fields or ()):
+            attr_idx = provider.fieldNameIndex(field)
+            points = sorted(points, key=lambda p, idx=attr_idx: p[1][idx])
 
         # grouping
         if self.group_field is not None:
             attr_idx = provider.fieldNameIndex(self.group_field)
             if attr_idx < 0:
-                msg = 'Unknown attribute "{}"'.format(self.group_field)
+                msg = f'Unknown attribute "{self.group_field}"'
                 raise P2OError(msg)
             return groupby(points, lambda p: p[1][attr_idx])
         else:
@@ -132,7 +151,8 @@ class Engine(object):
         features = provider.getFeatures()
         feature = QgsFeature()
         while features.nextFeature(feature):
-            self.hook()
+            if self.hook is not None:
+                self.hook()
             geom = feature.geometry().asPoint()
             attributes = feature.attributes()
             yield (QgsPoint(geom.x(), geom.y()), attributes)
@@ -148,29 +168,32 @@ class Engine(object):
         for point in points:
             point_list.append(
                 QgsPointXY(point[0])
-                if self.wkb_type == QgsWkbTypes.Polygon
+                if self.wkb_type == Qgis.WkbType.Polygon
                 else point[0]
             )
         attributes = point[1]
         feature = QgsFeature()
-        if self.wkb_type == QgsWkbTypes.LineString:
+        if self.wkb_type == Qgis.WkbType.LineString:
             if len(point_list) < 2:
                 raise ValueError(
-                    "Can't make a polyline out of %s points" % len(point_list)
+                    f"Can't make a polyline out of {len(point_list)} points"
                 )
-            if len(point_list) > 2 and self.close_lines == True:
-                if point_list[0] != point_list[-1]:
-                    point_list.append(point_list[0])
+            if (
+                len(point_list) > 2
+                and self.close_lines
+                and point_list[0] != point_list[-1]
+            ):
+                point_list.append(point_list[0])
             feature.setGeometry(QgsGeometry.fromPolyline(point_list))
-        elif self.wkb_type == QgsWkbTypes.Polygon:
+        elif self.wkb_type == Qgis.WkbType.Polygon:
             if len(point_list) < 3:
                 raise ValueError(
-                    "Can't make a polygon out of %s points" % len(point_list)
+                    f"Can't make a polygon out of {len(point_list)} points"
                 )
             geom = QgsGeometry.fromPolygonXY([point_list])
             feature.setGeometry(geom)
         else:
-            raise ValueError("Invalid geometry type: %s." % self.wkb_type)
+            raise ValueError(f"Invalid geometry type: {self.wkb_type}.")
         feature.setAttributes(attributes)
         return feature
 

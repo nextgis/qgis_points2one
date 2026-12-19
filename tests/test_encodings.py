@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 
 # Copyright 2010 Gregorio Díaz-Marta Mateos
 #
@@ -20,15 +19,14 @@
 
 """Test module encodings."""
 
-import os
-import sys
-
-sys.path.insert(0, os.path.join(os.pardir, "points2one"))
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-import qgis.PyQt.QtCore as qtcore
+from qgis.PyQt.QtCore import QSettings
 
-import p2o_encodings
+from qgis_points2one import p2o_encodings
 
 
 class Test_getEncodings(unittest.TestCase):
@@ -36,31 +34,35 @@ class Test_getEncodings(unittest.TestCase):
 
     def setUp(self):
         """Run before every test in this class."""
-        settings = qtcore.QSettings()
-        settings.clear()
-
-    def tearOff(self):
-        """Run after every test in this class."""
-        settings = qtcore.Qsettings()
-        settings.clear()
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        settings_path = Path(directory.name) / "settings.ini"
+        self.settings = QSettings(
+            str(settings_path), QSettings.Format.IniFormat
+        )
+        settings_patch = patch.object(
+            p2o_encodings, "QSettings", return_value=self.settings
+        )
+        settings_patch.start()
+        self.addCleanup(settings_patch.stop)
 
     def test_getEncodings(self):
         """Basic test of function getEncodings."""
         names = p2o_encodings.getEncodings()
+        self.assertIn("UTF-8", names)
+        self.assertIn("System", names)
 
     def test_getDefaultEncoding(self):
         """Basic test of function getDefaultEncoding."""
         encoding = p2o_encodings.getDefaultEncoding()
         self.assertEqual(encoding, "System")
-        settings = qtcore.QSettings()
-        settings.setValue("/UI/encoding", "SomeEncoding")
+        self.settings.setValue("/UI/encoding", "SomeEncoding")
         encoding = p2o_encodings.getDefaultEncoding()
         self.assertEqual(encoding, "SomeEncoding")
 
     def test_setDefaultEncoding(self):
         p2o_encodings.setDefaultEncoding("NewEncoding")
-        settings = qtcore.QSettings()
-        encoding = settings.value("/UI/encoding").toString()
+        encoding = self.settings.value("/UI/encoding")
         self.assertEqual(encoding, "NewEncoding")
 
 

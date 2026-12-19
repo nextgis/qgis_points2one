@@ -24,84 +24,117 @@
 #
 # ---------------------------------------------------------------------
 
-import os
-from os import path
+from pathlib import Path
 
-from qgis.PyQt.QtCore import *
-from qgis.PyQt.QtGui import *
+from qgis.core import QgsApplication, QgsSettings
+from qgis.PyQt.QtCore import QCoreApplication, QLocale, QTranslator
+from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QAction
-from qgis.PyQt.QtCore import QTranslator, QCoreApplication
-from .points2one_gui import points2One
 
-from . import about_dialog
+from qgis_points2one.about_dialog import AboutDialog
+from qgis_points2one.points2one_gui import points2One
 
 
-class points2one(object):
+class points2one:
     def __init__(self, iface):
         self.iface = iface
-        self.plugin_dir = path.dirname(__file__)
+        self.plugin_dir = Path(__file__).parent
         self._translator = None
-        self.__init_translator()
+        self.action = None
+        self.actionAbout = None
+        self.__show_help_action = None
 
     def __init_translator(self):
-        # initialize locale
-        locale = QSettings().value("locale/userLocale")
-
-        def add_translator(locale_path):
-            translator = QTranslator()
-            if not translator.load(locale_path):
-                return
-            QCoreApplication.installTranslator(translator)
-            self._translator = translator  # Should be kept in memory
-
-        add_translator(
-            path.join(self.plugin_dir, "i18n", f"points2one_{locale}.qm")
+        settings = QgsSettings()
+        locale = (
+            QLocale(settings.value("locale/userLocale", "", type=str))
+            if settings.value("locale/overrideFlag", False, type=bool)
+            else QLocale.system()
         )
+        translator = QTranslator()
+        directory = str(self.plugin_dir / "i18n")
+        default_locale = QLocale(locale.language())
+        if translator.load(
+            locale, "points2one", "_", directory
+        ) or translator.load(default_locale, "points2one", "_", directory):
+            QCoreApplication.installTranslator(translator)
+            self._translator = translator
 
     def initGui(self):
         """Create the menu entries and toolbar icons inside the QGIS GUI."""
+        if self.action is not None:
+            return
 
-        # create action
-        _current_path = os.path.abspath(os.path.dirname(__file__))
-        plugin_icon_path = os.path.abspath(
-            os.path.join(_current_path, "icons/points2one.png")
-        )
-        plugin_icon = QIcon(plugin_icon_path)
+        self.__init_translator()
+        icon_path = self.plugin_dir / "icons/qgis_points2one_logo.svg"
+        plugin_icon = QIcon(str(icon_path))
 
         self.action = QAction(
             plugin_icon, "Points2One", self.iface.mainWindow()
         )
-        self.action.setWhatsThis("Create polygons and lines from vertices.")
+        self.action.setWhatsThis(
+            self.tr("Create polygons and lines from vertices.")
+        )
         self.action.triggered.connect(self.run)
-        self.actionAbout = QAction(self.tr("About"), self.iface.mainWindow())
+        self.actionAbout = QAction(
+            QgsApplication.getThemeIcon("mActionPropertiesWidget.svg"),
+            self.tr("About"),
+            self.iface.mainWindow(),
+        )
         self.actionAbout.triggered.connect(self.about)
         # add toolbar button and menu item
         self.iface.addVectorToolBarIcon(self.action)
         self.iface.addPluginToVectorMenu("&Points2One", self.action)
         self.iface.addPluginToVectorMenu("&Points2One", self.actionAbout)
 
-        self.__show_help_action = QAction(
-            plugin_icon,
-            "NextGIS Points2One",
-        )
-        self.__show_help_action.triggered.connect(self.about)
+        for menu_action in self.iface.vectorMenu().actions():
+            submenu = menu_action.menu()
+            if submenu is not None and self.action in submenu.actions():
+                submenu.setIcon(plugin_icon)
+                menu_action.setIconVisibleInMenu(True)
+                break
+
         plugin_help_menu = self.iface.pluginHelpMenu()
-        assert plugin_help_menu is not None
-        plugin_help_menu.addAction(self.__show_help_action)
+        if plugin_help_menu is not None:
+            self.__show_help_action = QAction(
+                plugin_icon, "NextGIS Points2One", plugin_help_menu
+            )
+            self.__show_help_action.triggered.connect(self.about)
+            plugin_help_menu.addAction(self.__show_help_action)
 
     def unload(self):
-        # remove the plugin menu item and icon
-        self.iface.removePluginVectorMenu("&Points2One", self.action)
-        self.iface.removePluginVectorMenu("&Points2One", self.actionAbout)
-        self.iface.removeVectorToolBarIcon(self.action)
+        if self.__show_help_action is not None:
+            self.__show_help_action.parent().removeAction(
+                self.__show_help_action
+            )
+            self.__show_help_action.triggered.disconnect(self.about)
+            self.__show_help_action.deleteLater()
+            self.__show_help_action = None
+
+        if self.action is not None:
+            self.iface.removePluginVectorMenu("&Points2One", self.action)
+            self.iface.removePluginVectorMenu("&Points2One", self.actionAbout)
+            self.iface.removeVectorToolBarIcon(self.action)
+            self.action.triggered.disconnect(self.run)
+            self.actionAbout.triggered.disconnect(self.about)
+            self.action.deleteLater()
+            self.actionAbout.deleteLater()
+            self.action = None
+            self.actionAbout = None
+
+        if self._translator is not None:
+            QCoreApplication.removeTranslator(self._translator)
+            self._translator = None
 
     def run(self):
         dialog = points2One(self.iface)
         dialog.exec()
+        dialog.deleteLater()
 
     def about(self):
-        dialog = about_dialog.AboutDialog(os.path.basename(self.plugin_dir))
+        dialog = AboutDialog(__package__, self.iface.mainWindow())
         dialog.exec()
+        dialog.deleteLater()
 
     def tr(self, message):
-        return QCoreApplication.translate(__class__.__name__, message)
+        return QCoreApplication.translate("points2one", message)
