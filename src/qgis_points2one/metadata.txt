@@ -6,7 +6,7 @@ description=Create lines and polygons from vertices.
 description[ru]=Создавайте линии и многоугольники из вершин.
 description[es]=Crea líneas y polígonos a partir de vértices.
 description[fr]=Créer des lignes et des polygones à partir de sommets.
-version=0.4.0
+version=0.5.0
 author=NextGIS
 email=info@nextgis.com
 about=Connects points in a layer to form lines and polygons. A QGIS3 port of a plugin by Pavol Kapusta.
@@ -15,6 +15,12 @@ about[es]=Conecta puntos en una capa para formar líneas y polígonos. Un puerto
 about[fr]=Relie les points d'une couche pour former des lignes et des polygones. Un portage QGIS3 d'un plugin de Pavol Kapusta.
 
 changelog=
+    0.5.0
+    * Added Qt6 and QGIS 4 support.
+    * Raised the minimum supported QGIS version to 3.32.
+    * Updated the "About plugin" dialog, plugin icons, and translations.
+    * Updated build and development tooling.
+
     0.4.0
     * Updated the "About plugin" dialog
     * Added plugin item to help menu
